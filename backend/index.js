@@ -17,29 +17,72 @@ app.use(
 );
 
 app.get("/users", async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 5;
+  const offset = (page - 1) * limit;
+
   try {
-    const result = await pool.query(
-      "SELECT id, name, email FROM users ORDER BY id DESC",
+    const users = await pool.query(
+      "SELECT id, name, email FROM employe ORDER BY id LIMIT $1 OFFSET $2",
+      [limit, offset],
     );
-    res.json(result.rows);
-    console.log("DATABASE_URL:", process.env.DATABASE_URL);
+
+    const total = await pool.query("SELECT COUNT(*) FROM employe");
+
+    res.json({
+      data: users.rows,
+      total: parseInt(total.rows[0].count),
+      page,
+      limit,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get("/test-db", async (req, res) => {
+app.get("/users/:id", async (req, res) => {
+  const { id } = req.params;
+
   try {
-    const result = await pool.query("SELECT NOW()");
+    const result = await pool.query(
+      "SELECT id, name, email FROM employe WHERE id = $1",
+      [id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put("/users/:id", async (req, res) => {
+  const { id } = req.params;
+  const { name, email } = req.body;
+
+  if (!name || !email) {
+    return res.status(400).json({ message: "Name and email required" });
+  }
+
+  try {
+    const result = await pool.query(
+      "UPDATE employe SET name = $1, email = $2 WHERE id = $3 RETURNING *",
+      [name, email, id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
     res.json({
-      connected: true,
-      time: result.rows[0].now,
+      message: "User updated successfully",
+      user: result.rows[0],
     });
-  } catch (error) {
-    res.status(500).json({
-      connected: false,
-      error: error.message,
-    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
